@@ -14,6 +14,8 @@ from mediapipe.tasks.python.components.containers.detections import (
 class DetectionSuccess:
     image_bytes: bytes
     dimensions: tuple[int, int]
+    score: float
+    mean_brightness: float | None
 
 
 @dataclass(frozen=True)
@@ -62,13 +64,14 @@ def detect_face(
     source_image: np.ndarray | None = None,
     source_origin: tuple[int, int] = (0, 0),
     max_size: int | None = None,
+    brightness_threshold: float | None = None,
 ) -> FaceDetectionOutcome:
     results = detector.process(image)
     if not results.detections:
         return DetectionFailure("顔が検出されませんでした。", 404)
 
     image_height, image_width = image.shape[:2]
-    faces: list[tuple[float, int, int, int, int]] = []
+    faces: list[tuple[float, int, int, int, int, float | None]] = []
     for detection in results.detections:
         if not detection.categories:
             continue
@@ -80,18 +83,26 @@ def detect_face(
         y2 = min(image_height, bbox.origin_y + bbox.height)
         width, height = x2 - x1, y2 - y1
         within_max_size = max_size is None or (width <= max_size and height <= max_size)
+        mean_brightness: float | None = None
+        bright_enough = True
+        if brightness_threshold is not None and width > 0 and height > 0:
+            candidate = image[y1:y2, x1:x2]
+            grayscale = cv2.cvtColor(candidate, cv2.COLOR_BGR2GRAY)
+            mean_brightness = float(np.mean(grayscale))
+            bright_enough = mean_brightness >= brightness_threshold
         if (
             score >= score_threshold
             and width >= min_size
             and height >= min_size
             and within_max_size
+            and bright_enough
         ):
-            faces.append((score, x1, y1, width, height))
+            faces.append((score, x1, y1, width, height, mean_brightness))
 
     if not faces:
         return DetectionFailure("指定された条件を満たす顔が検出されませんでした。", 404)
 
-    _, x, y, width, height = max(faces, key=lambda face: face[0])
+    score, x, y, width, height, mean_brightness = max(faces, key=lambda face: face[0])
     output_image = image if source_image is None else source_image
     output_height, output_width = output_image.shape[:2]
     origin_x, origin_y = source_origin
@@ -105,4 +116,6 @@ def detect_face(
     encoded, buffer = cv2.imencode(".jpg", face_image)
     if not encoded:
         return DetectionFailure("検出画像をJPEGに変換できませんでした。", 500)
-    return DetectionSuccess(buffer.tobytes(), (x2 - x1, y2 - y1))
+    return DetectionSuccess(
+        buffer.tobytes(), (x2 - x1, y2 - y1), score, mean_brightness
+    )

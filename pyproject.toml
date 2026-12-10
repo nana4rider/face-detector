@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "face-detector"
-version = "3.4.0"
+version = "3.5.0"
 description = "画像から最も信頼度の高い顔を検出して切り抜くAPI"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -19,12 +19,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = [
-    "basedpyright==1.39.4",
-    "pre-commit>=4,<5",
-    "pytest",
-    "ruff==0.16.0",
-]
+dev = ["basedpyright==1.39.4", "pre-commit>=4,<5", "pytest", "ruff==0.16.0"]
 
 [tool.setuptools.packages.find]
 include = ["face_detector*"]

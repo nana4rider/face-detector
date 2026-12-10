@@ -87,6 +87,10 @@ def test_detect_rejects_invalid_image() -> None:
             {"score_threshold_parameter": "1.1"},
             "scoreThresholdは0から1の範囲で指定してください。",
         ),
+        (
+            {"brightnessThreshold": "256"},
+            "brightnessThresholdは0から255の範囲で指定してください。",
+        ),
         ({"minSize": "-1"}, "minSizeは0以上で指定してください。"),
         ({"maxSize": "-1"}, "maxSizeは0以上で指定してください。"),
         ({"padding": "-1"}, "paddingは0以上で指定してください。"),
@@ -113,7 +117,7 @@ def test_detect_returns_jpeg_and_dimensions(
     monkeypatch.setattr(
         api,
         "detect_face",
-        lambda *_, **__: DetectionSuccess(jpeg_bytes(8, 6), (8, 6)),
+        lambda *_, **__: DetectionSuccess(jpeg_bytes(8, 6), (8, 6), 0.875, None),
     )
 
     response = api.detect(
@@ -126,6 +130,8 @@ def test_detect_returns_jpeg_and_dimensions(
     assert response.headers["content-type"] == "image/jpeg"
     assert response.headers["x-image-width"] == "8"
     assert response.headers["x-image-height"] == "6"
+    assert response.headers["x-face-score"] == "0.875"
+    assert response.headers["x-face-brightness"] == ""
 
 
 def test_detect_passes_padding_to_face_detection(
@@ -142,11 +148,13 @@ def test_detect_passes_padding_to_face_detection(
         _source_image: np.ndarray,
         _source_origin: tuple[int, int],
         max_size: int | None = None,
+        brightness_threshold: float | None = None,
     ) -> DetectionSuccess:
         nonlocal seen_padding
         seen_padding = padding
         assert max_size == 50
-        return DetectionSuccess(jpeg_bytes(8, 6), (8, 6))
+        assert brightness_threshold == 70
+        return DetectionSuccess(jpeg_bytes(8, 6), (8, 6), 0.9, 120.5)
 
     monkeypatch.setattr(api, "detect_face", detect_with_padding)
     response = api.detect(
@@ -154,11 +162,13 @@ def test_detect_passes_padding_to_face_detection(
         detector=detector_stub(),
         padding="5",
         maxSize="50",
+        brightnessThreshold="70",
     )
 
     assert isinstance(response, Response)
     assert response.status_code == 200
     assert seen_padding == 5
+    assert response.headers["x-face-brightness"] == "120.5"
 
 
 def test_detect_applies_partial_crop_coordinates(
@@ -177,13 +187,17 @@ def test_detect_applies_partial_crop_coordinates(
         source_image: np.ndarray,
         source_origin: tuple[int, int],
         max_size: int | None = None,
+        brightness_threshold: float | None = None,
     ) -> DetectionSuccess:
         nonlocal seen_shape, seen_source_shape, seen_origin
         seen_shape = image.shape
         seen_source_shape = source_image.shape
         seen_origin = source_origin
         return DetectionSuccess(
-            jpeg_bytes(image.shape[1], image.shape[0]), (image.shape[1], image.shape[0])
+            jpeg_bytes(image.shape[1], image.shape[0]),
+            (image.shape[1], image.shape[0]),
+            0.8,
+            None,
         )
 
     monkeypatch.setattr(api, "detect_face", detect_cropped_image)

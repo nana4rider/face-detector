@@ -50,6 +50,11 @@ type FaceDetectorDependency = Annotated[FaceDetector, Depends(get_face_detector)
             "headers": {
                 "X-Image-Width": {"schema": {"type": "integer"}},
                 "X-Image-Height": {"schema": {"type": "integer"}},
+                "X-Face-Score": {"schema": {"type": "number"}},
+                "X-Face-Brightness": {
+                    "schema": {"type": "string"},
+                    "description": "輝度未計算時は空文字列",
+                },
             },
         },
         400: {"description": "入力エラー"},
@@ -69,6 +74,10 @@ def detect(
     ] = None,
     minSize: Annotated[str | None, Form()] = None,
     maxSize: Annotated[str | None, Form()] = None,
+    brightnessThreshold: Annotated[
+        str | None,
+        Form(description="顔候補領域の平均輝度の下限値（0～255、省略可能）"),
+    ] = None,
     padding: Annotated[
         str | None,
         Form(description="顔 bounding box の各辺に追加する余白（ピクセル）"),
@@ -97,6 +106,14 @@ def detect(
         max_size = optional_int(maxSize, "maxSize")
         if max_size is not None and max_size < 0:
             return error_response("maxSizeは0以上で指定してください。", 400)
+
+        brightness_threshold = optional_float(
+            brightnessThreshold, "brightnessThreshold"
+        )
+        if brightness_threshold is not None and not 0 <= brightness_threshold <= 255:
+            return error_response(
+                "brightnessThresholdは0から255の範囲で指定してください。", 400
+            )
 
         crop_padding = optional_int(padding, "padding") or 0
         if crop_padding < 0:
@@ -146,6 +163,7 @@ def detect(
             source_image,
             crop_origin,
             max_size=max_size,
+            brightness_threshold=brightness_threshold,
         )
         if isinstance(result, DetectionFailure):
             return error_response(result.message, result.status_code)
@@ -156,6 +174,12 @@ def detect(
             headers={
                 "X-Image-Width": str(result.dimensions[0]),
                 "X-Image-Height": str(result.dimensions[1]),
+                "X-Face-Score": str(result.score),
+                "X-Face-Brightness": (
+                    ""
+                    if result.mean_brightness is None
+                    else str(result.mean_brightness)
+                ),
             },
         )
     except ValueError as exc:

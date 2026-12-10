@@ -30,7 +30,11 @@ VS Codeの「タスクの実行」から `OpenAPI: JSONを生成` を選ぶこ�
 GitHub Actionsのリリースタグにも同じ値が使われます。
 
 `POST /detect` の `scoreThreshold` は、MediaPipeが返した検出結果のscoreを
-絞り込むためのパラメータです。MediaPipeモデル自体の検出閾値は
+絞り込むためのパラメータです。成功レスポンスの `X-Face-Score` ヘッダーには、
+採用した顔候補のscoreを返します。`X-Face-Brightness` ヘッダーには候補の平均輝度を返し、
+輝度を計算していない場合は空文字列になります。任意の `brightnessThreshold`（0～255）を指定すると、
+顔候補領域の平均輝度がその値未満の候補を除外します。省略時は輝度を計算しません。
+MediaPipeモデル自体の検出閾値は
 `FACE_DETECTION_CONFIDENCE` 環境変数で起動時に設定します。
 顔検出にはMediaPipe Tasks APIと
 `face_detector/models/blaze_face_short_range.tflite` を使用します。

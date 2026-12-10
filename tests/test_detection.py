@@ -88,6 +88,35 @@ def test_filters_by_maximum_width_or_height() -> None:
     assert result.dimensions == (50, 50)
 
 
+def test_filters_by_candidate_mean_brightness() -> None:
+    image = np.full((100, 100, 3), 80, dtype=np.uint8)
+    detector = detector_with(detection(0.9, 10, 10, 40, 40))
+
+    result = detect_face(
+        image,
+        detector,
+        score_threshold=0.5,
+        min_size=0,
+        brightness_threshold=81,
+    )
+
+    assert result == DetectionFailure(
+        "指定された条件を満たす顔が検出されませんでした。", 404
+    )
+
+    accepted = detect_face(
+        image,
+        detector,
+        score_threshold=0.5,
+        min_size=0,
+        brightness_threshold=80,
+    )
+
+    assert isinstance(accepted, DetectionSuccess)
+    assert accepted.score == 0.9
+    assert accepted.mean_brightness == 80
+
+
 def test_maximum_size_rejects_face_if_either_dimension_is_too_large() -> None:
     image = np.zeros((100, 100, 3), dtype=np.uint8)
     detector = detector_with(detection(0.9, 0, 0, 51, 40))
@@ -110,6 +139,7 @@ def test_selects_highest_score_face() -> None:
 
     assert isinstance(result, DetectionSuccess)
     assert result.dimensions == (40, 25)
+    assert result.score == 0.9
     decoded = cv2.imdecode(
         np.frombuffer(result.image_bytes, np.uint8), cv2.IMREAD_COLOR
     )
