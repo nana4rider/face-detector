@@ -15,7 +15,7 @@ APP_VERSION = version("face-detector")
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     app.state.face_detector = FaceDetector(
         settings.model_path,
         settings.model_min_confidence,

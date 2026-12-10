@@ -48,7 +48,7 @@ Pythonパッケージはプロジェクト直下の `.venv` にだけインス�
 
 ```sh
 sudo apt update
-sudo apt install -y python3-venv libegl1 libgl1 libgles2 libglib2.0-0
+sudo apt install -y python3.14 python3.14-venv libegl1 libgl1 libgles2 libglib2.0-0
 
 python3 -m venv .venv
 .venv/bin/python -m pip install --upgrade pip
