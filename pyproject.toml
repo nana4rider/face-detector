@@ -7,7 +7,7 @@ name = "face-detector"
 version = "3.5.2"
 description = "画像から最も信頼度の高い顔を検出して切り抜くAPI"
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.12,<3.13"
 license = "ISC"
 dependencies = [
     "fastapi==0.166.0",
