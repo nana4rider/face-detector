@@ -3,7 +3,7 @@
   "info": {
     "title": "Face Detector",
     "description": "画像から最も信頼度の高い顔を検出して切り抜くAPIです。",
-    "version": "3.5.1"
+    "version": "3.5.2"
   },
   "paths": {
     "/detect": {
@@ -101,6 +101,7 @@
         "properties": {
           "file": {
             "type": "string",
+            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File",
             "description": "処理する画像"
@@ -209,7 +210,9 @@
           }
         },
         "type": "object",
-        "required": ["file"],
+        "required": [
+          "file"
+        ],
         "title": "Body_detect_detect_post"
       },
       "HTTPValidationError": {
@@ -258,7 +261,11 @@
           }
         },
         "type": "object",
-        "required": ["loc", "msg", "type"],
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
         "title": "ValidationError"
       }
     }
