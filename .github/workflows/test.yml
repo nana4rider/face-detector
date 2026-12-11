@@ -15,6 +15,7 @@ jobs:
         with:
           python-version-file: pyproject.toml
           cache: pip
+      - run: python --version
       - run: python -m venv .venv
       - run: .venv/bin/python -m pip install ".[dev]"
       - run: .venv/bin/ruff check .
