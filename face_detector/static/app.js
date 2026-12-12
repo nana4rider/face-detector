@@ -1,34 +1,133 @@
 const form = document.querySelector("form");
 const result = document.getElementById("result");
-const fileInput = document.getElementById("file");
+const resultRows = document.getElementById("resultRows");
+const resultSummary = document.getElementById("resultSummary");
+const fileInput = document.getElementById("files");
+const directoryInput = document.getElementById("directory");
 const dropZone = document.getElementById("dropZone");
 const fileName = document.getElementById("fileName");
-const fileRequired = document.getElementById("fileRequired");
 const imagePreview = document.getElementById("imagePreview");
 const detectButton = document.getElementById("detectButton");
-let imageUrl;
+const chooseFilesButton = document.getElementById("chooseFiles");
+const chooseDirectoryButton = document.getElementById("chooseDirectory");
+let selectedInput = fileInput;
 let previewUrl;
+const resultImageUrls = [];
 
-const showFileName = () => {
-  const file = fileInput.files[0];
-  fileName.textContent = file?.name ?? "画像ファイルを選択してください";
+const selectedFiles = () => Array.from(selectedInput.files ?? []);
+const filePath = (file) => file.relativePath || file.webkitRelativePath || file.name;
+const sortFilesByPath = (files) =>
+  files.sort((left, right) =>
+    filePath(left).localeCompare(filePath(right), undefined, {
+      numeric: true,
+      sensitivity: "base",
+    }),
+  );
+
+const readEntryFiles = async (entry, parentPath = "") => {
+  if (entry.isFile) {
+    const file = await new Promise((resolve, reject) => {
+      entry.file(resolve, reject);
+    });
+    file.relativePath = `${parentPath}${file.name}`;
+    return [file];
+  }
+
+  if (!entry.isDirectory) return [];
+  const reader = entry.createReader();
+  const entries = [];
+  while (true) {
+    const batch = await new Promise((resolve, reject) => {
+      reader.readEntries(resolve, reject);
+    });
+    if (!batch.length) break;
+    entries.push(...batch);
+  }
+
+  const directoryPath = `${parentPath}${entry.name}/`;
+  const nestedFiles = await Promise.all(
+    entries.map((nestedEntry) => readEntryFiles(nestedEntry, directoryPath)),
+  );
+  return nestedFiles.flat();
+};
+
+const updateSelection = () => {
+  const files = sortFilesByPath(selectedFiles());
+  fileName.textContent = files.length
+    ? `${files.length} 件選択中: ${filePath(files[0])}${files.length > 1 ? " …" : ""}`
+    : "画像ファイルまたはディレクトリを選択してください";
+
   if (previewUrl) URL.revokeObjectURL(previewUrl);
   previewUrl = undefined;
   imagePreview.classList.add("d-none");
   imagePreview.removeAttribute("src");
-  if (file?.type.startsWith("image/")) {
-    previewUrl = URL.createObjectURL(file);
+  const firstImage = files.find((file) => file.type.startsWith("image/"));
+  if (firstImage) {
+    previewUrl = URL.createObjectURL(firstImage);
     imagePreview.src = previewUrl;
     imagePreview.classList.remove("d-none");
   }
 };
 
-fileInput.addEventListener("change", showFileName);
+const clearPreviousResults = () => {
+  for (const url of resultImageUrls) URL.revokeObjectURL(url);
+  resultImageUrls.length = 0;
+  resultRows.replaceChildren();
+};
+
+const appendCell = (row, content) => {
+  const cell = document.createElement("td");
+  if (content instanceof Node) cell.append(content);
+  else cell.textContent = content;
+  row.append(cell);
+  return cell;
+};
+
+const createResultRow = (file) => {
+  const row = document.createElement("tr");
+  const fileCell = document.createElement("td");
+  const sourceImage = document.createElement("img");
+  const sourceImageUrl = URL.createObjectURL(file);
+  resultImageUrls.push(sourceImageUrl);
+  sourceImage.src = sourceImageUrl;
+  sourceImage.alt = `${file.name} の元画像`;
+  sourceImage.className = "img-fluid rounded d-block mb-2";
+  sourceImage.style.maxWidth = "180px";
+  sourceImage.style.maxHeight = "120px";
+  const sourceFileName = document.createElement("div");
+  sourceFileName.textContent = filePath(file);
+  fileCell.append(sourceImage, sourceFileName);
+  row.append(fileCell);
+  const status = document.createElement("span");
+  status.className = "badge text-bg-secondary";
+  status.textContent = "処理中";
+  appendCell(row, status);
+  const imageCell = appendCell(row, "—");
+  const detailsCell = appendCell(row, "");
+  resultRows.append(row);
+  return {status, imageCell, detailsCell};
+};
+
+const addDetail = (cell, text) => {
+  const line = document.createElement("div");
+  line.textContent = text;
+  cell.append(line);
+};
+
 fileInput.addEventListener("change", () => {
-  fileRequired.classList.remove("d-block");
-  dropZone.classList.remove("border-danger");
-  fileInput.removeAttribute("aria-invalid");
+  selectedInput = fileInput;
+  directoryInput.value = "";
+  updateSelection();
 });
+
+directoryInput.addEventListener("change", () => {
+  selectedInput = directoryInput;
+  fileInput.value = "";
+  updateSelection();
+});
+
+chooseFilesButton.addEventListener("click", () => fileInput.click());
+chooseDirectoryButton.addEventListener("click", () => directoryInput.click());
 
 for (const eventName of ["dragenter", "dragover"]) {
   dropZone.addEventListener(eventName, (event) => {
@@ -44,15 +143,28 @@ for (const eventName of ["dragleave", "drop"]) {
   });
 }
 
-dropZone.addEventListener("drop", (event) => {
-  const files = event.dataTransfer?.files;
-  if (!files?.length) return;
-  if (!files[0].type.startsWith("image/")) {
-    fileName.textContent = "画像ファイルをドロップしてください";
+dropZone.addEventListener("drop", async (event) => {
+  const items = Array.from(event.dataTransfer?.items ?? []);
+  const entries = items
+    .map((item) => item.webkitGetAsEntry?.())
+    .filter(Boolean);
+  let files;
+  try {
+    files = entries.length
+      ? (await Promise.all(entries.map((entry) => readEntryFiles(entry)))).flat()
+      : Array.from(event.dataTransfer?.files ?? []);
+  } catch {
+    fileName.textContent = "ドロップしたディレクトリを読み込めませんでした";
     return;
   }
-  fileInput.files = files;
-  fileInput.dispatchEvent(new Event("change", {bubbles: true}));
+  if (!files.length) return;
+
+  const transfer = new DataTransfer();
+  for (const file of files) transfer.items.add(file);
+  selectedInput = fileInput;
+  directoryInput.value = "";
+  fileInput.files = transfer.files;
+  updateSelection();
 });
 
 for (const element of form.elements) {
@@ -64,60 +176,87 @@ for (const element of form.elements) {
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (!fileInput.files.length) {
-    fileRequired.classList.add("d-block");
+  const files = sortFilesByPath(selectedFiles());
+  if (!files.length) {
+    fileName.textContent = "画像ファイルまたはディレクトリを選択してください";
     dropZone.classList.add("border-danger");
-    fileInput.setAttribute("aria-invalid", "true");
     dropZone.scrollIntoView({behavior: "smooth", block: "center"});
     return;
   }
+
+  dropZone.classList.remove("border-danger");
   detectButton.disabled = true;
-  detectButton.textContent = "検出中…";
-  const formData = new FormData(form);
-  for (const [key, value] of formData) {
+  detectButton.textContent = `検出中… (0/${files.length})`;
+  result.classList.remove("d-none");
+  resultSummary.textContent = `0/${files.length} 件処理済み`;
+  result.scrollIntoView({behavior: "smooth", block: "start"});
+  clearPreviousResults();
+
+  const options = new FormData(form);
+  for (const [key, value] of options) {
     if (typeof value === "string") {
       localStorage.setItem(`face-detector:${key}`, value);
     }
   }
 
+  let succeeded = 0;
+  let failed = 0;
   try {
-    const startedAt = performance.now();
-    const response = await fetch(form.action, {method: "POST", body: formData});
-    const elapsed = Math.round(performance.now() - startedAt);
-    if (!response.ok) {
-      const error = await response.json();
-      result.innerHTML = `<div class="alert alert-danger" role="alert"></div>`;
-      result.firstElementChild.textContent = `エラー (${response.status}): ${error.error}`;
-      result.scrollIntoView({behavior: "smooth", block: "start"});
-      return;
-    }
+    for (let index = 0; index < files.length; index += 1) {
+      const file = files[index];
+      const row = createResultRow(file);
+      detectButton.textContent = `検出中… (${index + 1}/${files.length})`;
+      const formData = new FormData();
+      for (const [key, value] of options) {
+        if (typeof value === "string") formData.append(key, value);
+      }
+      formData.append("file", file, file.name);
 
-    if (imageUrl) URL.revokeObjectURL(imageUrl);
-    imageUrl = URL.createObjectURL(await response.blob());
-    result.replaceChildren();
-    const image = document.createElement("img");
-    image.className = "img-fluid";
-    image.src = imageUrl;
-    image.alt = "Detected Face";
-    const dimensions = document.createElement("p");
-    dimensions.textContent = `Width: ${response.headers.get("X-Image-Width")}px, Height: ${response.headers.get("X-Image-Height")}px`;
-    const score = document.createElement("p");
-    score.textContent = `検出スコア: ${response.headers.get("X-Face-Score")}`;
-    const brightness = document.createElement("p");
-    const brightnessValue = response.headers.get("X-Face-Brightness");
-    brightness.textContent = brightnessValue
-      ? `顔候補の平均輝度: ${brightnessValue}`
-      : "顔候補の平均輝度: 未計算";
-    const timing = document.createElement("p");
-    timing.textContent = `Elapsed Time: ${elapsed} ms`;
-    result.append(image, dimensions, score, brightness, timing);
-    result.scrollIntoView({behavior: "smooth", block: "start"});
-  } catch (error) {
-    result.innerHTML = `<div class="alert alert-danger" role="alert"></div>`;
-    result.firstElementChild.textContent = `エラー: ${error.message}`;
-    result.scrollIntoView({behavior: "smooth", block: "start"});
+      try {
+        const startedAt = performance.now();
+        const response = await fetch(form.action, {method: "POST", body: formData});
+        const elapsed = Math.round(performance.now() - startedAt);
+        if (!response.ok) {
+          const error = await response.json().catch(() => ({}));
+          row.status.className = "badge text-bg-danger";
+          row.status.textContent = "失敗";
+          row.imageCell.textContent = "—";
+          addDetail(row.detailsCell, `HTTP ${response.status}: ${error.error ?? "処理に失敗しました"}`);
+          addDetail(row.detailsCell, `${elapsed} ms`);
+          failed += 1;
+        } else {
+          const imageUrl = URL.createObjectURL(await response.blob());
+          resultImageUrls.push(imageUrl);
+          const image = document.createElement("img");
+          image.src = imageUrl;
+          image.alt = `${file.name} の検出結果`;
+          image.className = "img-fluid rounded";
+          image.style.maxWidth = "180px";
+          row.imageCell.replaceChildren(image);
+          row.status.className = "badge text-bg-success";
+          row.status.textContent = "成功";
+          addDetail(row.detailsCell, `スコア: ${response.headers.get("X-Face-Score")}`);
+          addDetail(row.detailsCell, `サイズ: ${response.headers.get("X-Image-Width")} × ${response.headers.get("X-Image-Height")} px`);
+          const brightness = response.headers.get("X-Face-Brightness");
+          addDetail(
+            row.detailsCell,
+            brightness ? `平均輝度: ${brightness}` : "平均輝度: 未計算",
+          );
+          addDetail(row.detailsCell, `${elapsed} ms`);
+          succeeded += 1;
+        }
+      } catch (error) {
+        row.status.className = "badge text-bg-danger";
+        row.status.textContent = "失敗";
+        row.imageCell.textContent = "—";
+        addDetail(row.detailsCell, `通信エラー: ${error.message}`);
+        failed += 1;
+      }
+
+      resultSummary.textContent = `${index + 1}/${files.length} 件処理済み（成功 ${succeeded}、失敗 ${failed}）`;
+    }
   } finally {
     detectButton.disabled = false;
-    detectButton.textContent = "検出";
+    detectButton.textContent = "選択した画像を検出";
   }
 });

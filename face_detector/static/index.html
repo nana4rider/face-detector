@@ -15,7 +15,6 @@
       .drop-zone {
         border: 2px dashed var(--bs-border-color);
         border-radius: var(--bs-border-radius);
-        cursor: pointer;
         transition:
           border-color 0.15s ease,
           background-color 0.15s ease;
@@ -30,9 +29,6 @@
         clip: rect(0, 0, 0, 0);
         white-space: nowrap;
         border: 0;
-      }
-      .drop-zone-input:focus-visible + .drop-zone {
-        outline: 0.25rem solid var(--bs-primary-border-subtle);
       }
       .drop-zone.is-dragover {
         border-color: var(--bs-primary);
@@ -52,32 +48,54 @@
         novalidate
       >
         <div class="mb-3">
-          <label for="file" class="form-label">画像ファイル（必須）:</label>
+          <label for="files" class="form-label">画像:</label>
           <input
             type="file"
-            name="file"
-            id="file"
+            id="files"
             accept="image/*"
+            multiple
             class="drop-zone-input"
-            required
-            aria-describedby="dropMessage fileName fileRequired"
           />
-          <label
+          <input
+            type="file"
+            id="directory"
+            webkitdirectory
+            directory
+            multiple
+            class="drop-zone-input"
+          />
+          <div
             id="dropZone"
-            for="file"
+            role="region"
+            aria-label="画像のドロップ領域"
             class="drop-zone d-flex flex-column align-items-center gap-2 p-4 text-center"
           >
-            <span id="dropMessage">画像をここにドロップ、またはクリックして選択</span>
-            <span id="fileName" class="small text-secondary">画像ファイルを選択してください</span>
+            <span id="dropMessage">画像またはディレクトリをここにドロップ</span>
+            <span id="fileName" class="small text-secondary"
+              >画像ファイルまたはディレクトリを選択してください</span
+            >
             <img
               id="imagePreview"
               class="img-fluid rounded d-none"
               alt="選択した画像のプレビュー"
               style="max-height: 240px"
             />
-          </label>
-          <div id="fileRequired" class="invalid-feedback">
-            検出する画像ファイルを選択してください。
+          </div>
+          <div class="d-flex gap-2 mt-2">
+            <button
+              type="button"
+              id="chooseFiles"
+              class="btn btn-outline-secondary"
+            >
+              画像ファイルを選択
+            </button>
+            <button
+              type="button"
+              id="chooseDirectory"
+              class="btn btn-outline-secondary"
+            >
+              ディレクトリを選択
+            </button>
           </div>
         </div>
         <details class="mb-3">
@@ -99,7 +117,9 @@
               />
             </div>
             <div class="mb-3">
-              <label for="minSize" class="form-label">最小サイズ (ピクセル):</label>
+              <label for="minSize" class="form-label"
+                >最小サイズ (ピクセル):</label
+              >
               <input
                 type="number"
                 name="minSize"
@@ -110,7 +130,9 @@
               />
             </div>
             <div class="mb-3">
-              <label for="maxSize" class="form-label">最大サイズ (ピクセル):</label>
+              <label for="maxSize" class="form-label"
+                >最大サイズ (ピクセル):</label
+              >
               <input
                 type="number"
                 name="maxSize"
@@ -178,11 +200,21 @@
             <div class="row mb-3">
               <div class="col">
                 <label for="endX" class="form-label">切り抜き終了 X:</label>
-                <input type="number" name="endX" id="endX" class="form-control" />
+                <input
+                  type="number"
+                  name="endX"
+                  id="endX"
+                  class="form-control"
+                />
               </div>
               <div class="col">
                 <label for="endY" class="form-label">切り抜き終了 Y:</label>
-                <input type="number" name="endY" id="endY" class="form-control" />
+                <input
+                  type="number"
+                  name="endY"
+                  id="endY"
+                  class="form-control"
+                />
               </div>
             </div>
           </div>
@@ -195,10 +227,26 @@
           id="detectButton"
           class="btn btn-primary w-100"
         >
-          検出
+          選択した画像を検出
         </button>
       </div>
-      <div id="result" class="mt-4"></div>
+      <section id="result" class="mt-4 d-none" aria-live="polite">
+        <h2 class="h4">検出結果</h2>
+        <p id="resultSummary" class="text-secondary"></p>
+        <div class="table-responsive">
+          <table class="table table-striped table-bordered align-middle">
+            <thead>
+              <tr>
+                <th scope="col">ファイル</th>
+                <th scope="col">状態</th>
+                <th scope="col">検出画像</th>
+                <th scope="col">詳細</th>
+              </tr>
+            </thead>
+            <tbody id="resultRows"></tbody>
+          </table>
+        </div>
+      </section>
     </main>
     <script src="/static/app.js" defer></script>
   </body>
