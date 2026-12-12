@@ -141,8 +141,6 @@ def test_detect_passes_padding_to_face_detection(
         _score_threshold: float,
         _min_size: int,
         padding: int,
-        _source_image: np.ndarray,
-        _source_origin: tuple[int, int],
         max_size: int | None = None,
     ) -> DetectionSuccess:
         nonlocal seen_padding
@@ -162,74 +160,6 @@ def test_detect_passes_padding_to_face_detection(
     assert response.status_code == 200
     assert seen_padding == 5
     assert response.headers["x-face-low-rgb-ratio"] == "0.25"
-
-
-def test_detect_applies_partial_crop_coordinates(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    seen_shape: tuple[int, ...] | None = None
-    seen_source_shape: tuple[int, ...] | None = None
-    seen_origin: tuple[int, int] | None = None
-
-    def detect_cropped_image(
-        image: np.ndarray,
-        _detector: FaceDetector,
-        _score_threshold: float,
-        _min_size: int,
-        _padding: int,
-        source_image: np.ndarray,
-        source_origin: tuple[int, int],
-        max_size: int | None = None,
-    ) -> DetectionSuccess:
-        nonlocal seen_shape, seen_source_shape, seen_origin
-        seen_shape = image.shape
-        seen_source_shape = source_image.shape
-        seen_origin = source_origin
-        return DetectionSuccess(
-            jpeg_bytes(image.shape[1], image.shape[0]),
-            (image.shape[1], image.shape[0]),
-            0.8,
-            0.0,
-        )
-
-    monkeypatch.setattr(api, "detect_face", detect_cropped_image)
-
-    response = api.detect(
-        file=upload_file(jpeg_bytes(width=960, height=1280)),
-        detector=detector_stub(),
-        startY="300",
-    )
-
-    assert isinstance(response, Response)
-    assert response.status_code == 200
-    assert seen_shape == (980, 960, 3)
-    assert seen_source_shape == (1280, 960, 3)
-    assert seen_origin == (0, 300)
-
-
-@pytest.mark.parametrize(
-    ("coordinates",),
-    [
-        ({"startX": "-1"},),
-        ({"startY": "-1"},),
-        ({"endX": "21"},),
-        ({"endY": "11"},),
-    ],
-)
-def test_detect_rejects_crop_coordinates_outside_image(
-    coordinates: dict[str, str],
-) -> None:
-    response = api.detect(
-        file=upload_file(jpeg_bytes()),
-        detector=detector_stub(),
-        **coordinates,
-    )
-
-    assert response.status_code == 400
-    assert isinstance(response, JSONResponse)
-    assert "INVALID_CROP: Coordinates must be within image bounds." in response_json(
-        response
-    )
 
 
 def test_detect_returns_detection_error(

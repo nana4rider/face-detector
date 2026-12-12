@@ -78,10 +78,6 @@ def detect(
         str | None,
         Form(description="顔 bounding box の各辺に追加する余白（ピクセル）"),
     ] = None,
-    startX: Annotated[str | None, Form()] = None,
-    startY: Annotated[str | None, Form()] = None,
-    endX: Annotated[str | None, Form()] = None,
-    endY: Annotated[str | None, Form()] = None,
 ) -> Response:
     try:
         score_threshold = optional_float(score_threshold_parameter, "scoreThreshold")
@@ -108,40 +104,12 @@ def detect(
         if image is None:
             return error_response("INVALID_IMAGE: Could not decode the image.", 400)
 
-        source_image = image
-        crop_origin = (0, 0)
-        image_height, image_width = image.shape[:2]
-        crop_values = (startX, startY, endX, endY)
-        if any(value not in (None, "") for value in crop_values):
-            parsed_start_x = optional_int(startX, "startX")
-            parsed_start_y = optional_int(startY, "startY")
-            parsed_end_x = optional_int(endX, "endX")
-            parsed_end_y = optional_int(endY, "endY")
-            start_x = 0 if parsed_start_x is None else parsed_start_x
-            start_y = 0 if parsed_start_y is None else parsed_start_y
-            end_x = image_width if parsed_end_x is None else parsed_end_x
-            end_y = image_height if parsed_end_y is None else parsed_end_y
-            if not (0 <= start_x < end_x <= image_width) or not (
-                0 <= start_y < end_y <= image_height
-            ):
-                return error_response(
-                    "INVALID_CROP: Coordinates must be within image bounds.", 400
-                )
-            if start_x == end_x or start_y == end_y:
-                return error_response(
-                    "INVALID_CROP: Crop region must not be empty.", 400
-                )
-            crop_origin = (start_x, start_y)
-            image = image[start_y:end_y, start_x:end_x]
-
         result = detect_face(
             image,
             detector,
             score_threshold,
             min_size,
             crop_padding,
-            source_image,
-            crop_origin,
             max_size=max_size,
         )
         if isinstance(result, DetectionFailure):

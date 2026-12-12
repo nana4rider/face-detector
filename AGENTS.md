@@ -71,10 +71,9 @@ pytestを実行します。CIも `.github/workflows/test.yml` で同じ検査を
 - `file`
 - `scoreThreshold`
 - `minSize`
-- `startX`
-- `startY`
-- `endX`
-- `endY`
+- `maxSize`
+- `brightnessThreshold`
+- `padding`
 
 `api.py` のcamelCaseパラメータ名は互換性のため意図的に使用しています。
 ユーザーの明示的な承認なしに名前を変えたり、互換エイリアスを追加・削除したり

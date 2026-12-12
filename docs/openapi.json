@@ -3,7 +3,7 @@
   "info": {
     "title": "Face Detector",
     "description": "画像から最も信頼度の高い顔を検出して切り抜くAPIです。",
-    "version": "3.7.0"
+    "version": "3.8.0"
   },
   "paths": {
     "/detect": {
@@ -151,50 +151,6 @@
             ],
             "title": "Padding",
             "description": "顔 bounding box の各辺に追加する余白（ピクセル）"
-          },
-          "startX": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Startx"
-          },
-          "startY": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Starty"
-          },
-          "endX": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Endx"
-          },
-          "endY": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Endy"
           }
         },
         "type": "object",
