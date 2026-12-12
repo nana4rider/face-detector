@@ -3,7 +3,7 @@
   "info": {
     "title": "Face Detector",
     "description": "画像から最も信頼度の高い顔を検出して切り抜くAPIです。",
-    "version": "3.5.2"
+    "version": "3.6.0"
   },
   "paths": {
     "/detect": {
@@ -116,7 +116,7 @@
               }
             ],
             "title": "Scorethreshold",
-            "description": "検出結果のscoreに対する下限値（0.0～1.0）"
+            "description": "検出結果のscoreに対する下限値（0.0～1.0、省略時は適用しない）"
           },
           "minSize": {
             "anyOf": [

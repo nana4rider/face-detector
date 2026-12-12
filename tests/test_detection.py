@@ -74,6 +74,16 @@ def test_filters_by_score_and_minimum_size() -> None:
     )
 
 
+def test_score_threshold_is_not_applied_when_omitted() -> None:
+    image = np.zeros((100, 100, 3), dtype=np.uint8)
+    detector = detector_with(detection(0.1, 0, 0, 50, 50))
+
+    result = detect_face(image, detector, score_threshold=None, min_size=0)
+
+    assert isinstance(result, DetectionSuccess)
+    assert result.score == 0.1
+
+
 def test_filters_by_maximum_width_or_height() -> None:
     image = np.zeros((100, 100, 3), dtype=np.uint8)
     detector = detector_with(

@@ -215,6 +215,29 @@ def test_detect_applies_partial_crop_coordinates(
     assert seen_origin == (0, 300)
 
 
+@pytest.mark.parametrize(
+    ("coordinates",),
+    [
+        ({"startX": "-1"},),
+        ({"startY": "-1"},),
+        ({"endX": "21"},),
+        ({"endY": "11"},),
+    ],
+)
+def test_detect_rejects_crop_coordinates_outside_image(
+    coordinates: dict[str, str],
+) -> None:
+    response = api.detect(
+        file=upload_file(jpeg_bytes()),
+        detector=detector_stub(),
+        **coordinates,
+    )
+
+    assert response.status_code == 400
+    assert isinstance(response, JSONResponse)
+    assert "切り抜き範囲は画像の範囲内で指定してください。" in response_json(response)
+
+
 def test_detect_returns_detection_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

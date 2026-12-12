@@ -58,7 +58,7 @@ class FaceDetector:
 def detect_face(
     image: np.ndarray,
     detector: FaceDetector,
-    score_threshold: float,
+    score_threshold: float | None,
     min_size: int,
     padding: int = 0,
     source_image: np.ndarray | None = None,
@@ -91,7 +91,7 @@ def detect_face(
             mean_brightness = float(np.mean(grayscale))
             bright_enough = mean_brightness >= brightness_threshold
         if (
-            score >= score_threshold
+            (score_threshold is None or score >= score_threshold)
             and width >= min_size
             and height >= min_size
             and within_max_size

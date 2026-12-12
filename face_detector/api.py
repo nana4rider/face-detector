@@ -69,7 +69,7 @@ def detect(
         str | None,
         Form(
             alias="scoreThreshold",
-            description="検出結果のscoreに対する下限値（0.0～1.0）",
+            description="検出結果のscoreに対する下限値（0.0～1.0、省略時は適用しない）",
         ),
     ] = None,
     minSize: Annotated[str | None, Form()] = None,
@@ -89,12 +89,7 @@ def detect(
 ) -> Response:
     try:
         score_threshold = optional_float(score_threshold_parameter, "scoreThreshold")
-        score_threshold = (
-            settings.model_min_confidence
-            if score_threshold is None
-            else score_threshold
-        )
-        if not 0 <= score_threshold <= 1:
+        if score_threshold is not None and not 0 <= score_threshold <= 1:
             return error_response(
                 "scoreThresholdは0から1の範囲で指定してください。", 400
             )
@@ -133,22 +128,16 @@ def detect(
             parsed_start_y = optional_int(startY, "startY")
             parsed_end_x = optional_int(endX, "endX")
             parsed_end_y = optional_int(endY, "endY")
-            start_x = max(
-                0, min(0 if parsed_start_x is None else parsed_start_x, image_width)
-            )
-            start_y = max(
-                0, min(0 if parsed_start_y is None else parsed_start_y, image_height)
-            )
-            end_x = max(
-                start_x,
-                min(image_width if parsed_end_x is None else parsed_end_x, image_width),
-            )
-            end_y = max(
-                start_y,
-                min(
-                    image_height if parsed_end_y is None else parsed_end_y, image_height
-                ),
-            )
+            start_x = 0 if parsed_start_x is None else parsed_start_x
+            start_y = 0 if parsed_start_y is None else parsed_start_y
+            end_x = image_width if parsed_end_x is None else parsed_end_x
+            end_y = image_height if parsed_end_y is None else parsed_end_y
+            if not (0 <= start_x < end_x <= image_width) or not (
+                0 <= start_y < end_y <= image_height
+            ):
+                return error_response(
+                    "切り抜き範囲は画像の範囲内で指定してください。", 400
+                )
             if start_x == end_x or start_y == end_y:
                 return error_response("切り抜き範囲が空です。", 400)
             crop_origin = (start_x, start_y)

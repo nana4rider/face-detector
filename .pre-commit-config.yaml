@@ -7,6 +7,13 @@ repos:
       - id: ruff-format
   - repo: local
     hooks:
+      - id: export-openapi
+        name: export OpenAPI schema
+        entry: sh -c '.venv/bin/python scripts/export_openapi.py && git add docs/'
+        language: system
+        pass_filenames: false
+        always_run: false
+        files: ^(face_detector/|scripts/export_openapi\.py$|pyproject\.toml$)
       - id: basedpyright
         name: basedpyright
         entry: .venv/bin/basedpyright
