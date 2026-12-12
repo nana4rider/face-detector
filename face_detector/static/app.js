@@ -235,12 +235,14 @@ form.addEventListener("submit", async (event) => {
           row.imageCell.replaceChildren(image);
           row.status.className = "badge text-bg-success";
           row.status.textContent = "成功";
-          addDetail(row.detailsCell, `スコア: ${response.headers.get("X-Face-Score")}`);
-          addDetail(row.detailsCell, `サイズ: ${response.headers.get("X-Image-Width")} × ${response.headers.get("X-Image-Height")} px`);
-          const brightness = response.headers.get("X-Face-Brightness");
           addDetail(
             row.detailsCell,
-            brightness ? `平均輝度: ${brightness}` : "平均輝度: 未計算",
+            `スコア: ${Number(response.headers.get("X-Face-Score")).toFixed(2)}`,
+          );
+          addDetail(row.detailsCell, `サイズ: ${response.headers.get("X-Image-Width")} × ${response.headers.get("X-Image-Height")} px`);
+          addDetail(
+            row.detailsCell,
+            `候補枠下半分のRGB 80未満割合: ${(Number(response.headers.get("X-Face-Low-RGB-Ratio")) * 100).toFixed(2)}%`,
           );
           addDetail(row.detailsCell, `${elapsed} ms`);
           succeeded += 1;

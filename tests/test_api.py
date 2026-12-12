@@ -77,7 +77,7 @@ def test_detect_rejects_invalid_image() -> None:
 
     assert response.status_code == 400
     assert isinstance(response, JSONResponse)
-    assert "入力画像を読み込めませんでした。" in response_json(response)
+    assert "INVALID_IMAGE: Could not decode the image." in response_json(response)
 
 
 @pytest.mark.parametrize(
@@ -85,15 +85,11 @@ def test_detect_rejects_invalid_image() -> None:
     [
         (
             {"score_threshold_parameter": "1.1"},
-            "scoreThresholdは0から1の範囲で指定してください。",
+            "INVALID_SCORE_THRESHOLD: scoreThreshold must be between 0 and 1.",
         ),
-        (
-            {"brightnessThreshold": "256"},
-            "brightnessThresholdは0から255の範囲で指定してください。",
-        ),
-        ({"minSize": "-1"}, "minSizeは0以上で指定してください。"),
-        ({"maxSize": "-1"}, "maxSizeは0以上で指定してください。"),
-        ({"padding": "-1"}, "paddingは0以上で指定してください。"),
+        ({"minSize": "-1"}, "INVALID_SIZE: minSize must be 0 or greater."),
+        ({"maxSize": "-1"}, "INVALID_SIZE: maxSize must be 0 or greater."),
+        ({"padding": "-1"}, "INVALID_PADDING: padding must be 0 or greater."),
     ],
 )
 def test_detect_rejects_invalid_parameters(
@@ -117,7 +113,7 @@ def test_detect_returns_jpeg_and_dimensions(
     monkeypatch.setattr(
         api,
         "detect_face",
-        lambda *_, **__: DetectionSuccess(jpeg_bytes(8, 6), (8, 6), 0.875, None),
+        lambda *_, **__: DetectionSuccess(jpeg_bytes(8, 6), (8, 6), 0.875, 0.0),
     )
 
     response = api.detect(
@@ -131,7 +127,7 @@ def test_detect_returns_jpeg_and_dimensions(
     assert response.headers["x-image-width"] == "8"
     assert response.headers["x-image-height"] == "6"
     assert response.headers["x-face-score"] == "0.875"
-    assert response.headers["x-face-brightness"] == ""
+    assert response.headers["x-face-low-rgb-ratio"] == "0.0"
 
 
 def test_detect_passes_padding_to_face_detection(
@@ -148,13 +144,11 @@ def test_detect_passes_padding_to_face_detection(
         _source_image: np.ndarray,
         _source_origin: tuple[int, int],
         max_size: int | None = None,
-        brightness_threshold: float | None = None,
     ) -> DetectionSuccess:
         nonlocal seen_padding
         seen_padding = padding
         assert max_size == 50
-        assert brightness_threshold == 70
-        return DetectionSuccess(jpeg_bytes(8, 6), (8, 6), 0.9, 120.5)
+        return DetectionSuccess(jpeg_bytes(8, 6), (8, 6), 0.9, 0.25)
 
     monkeypatch.setattr(api, "detect_face", detect_with_padding)
     response = api.detect(
@@ -162,13 +156,12 @@ def test_detect_passes_padding_to_face_detection(
         detector=detector_stub(),
         padding="5",
         maxSize="50",
-        brightnessThreshold="70",
     )
 
     assert isinstance(response, Response)
     assert response.status_code == 200
     assert seen_padding == 5
-    assert response.headers["x-face-brightness"] == "120.5"
+    assert response.headers["x-face-low-rgb-ratio"] == "0.25"
 
 
 def test_detect_applies_partial_crop_coordinates(
@@ -187,7 +180,6 @@ def test_detect_applies_partial_crop_coordinates(
         source_image: np.ndarray,
         source_origin: tuple[int, int],
         max_size: int | None = None,
-        brightness_threshold: float | None = None,
     ) -> DetectionSuccess:
         nonlocal seen_shape, seen_source_shape, seen_origin
         seen_shape = image.shape
@@ -197,7 +189,7 @@ def test_detect_applies_partial_crop_coordinates(
             jpeg_bytes(image.shape[1], image.shape[0]),
             (image.shape[1], image.shape[0]),
             0.8,
-            None,
+            0.0,
         )
 
     monkeypatch.setattr(api, "detect_face", detect_cropped_image)
@@ -235,7 +227,9 @@ def test_detect_rejects_crop_coordinates_outside_image(
 
     assert response.status_code == 400
     assert isinstance(response, JSONResponse)
-    assert "切り抜き範囲は画像の範囲内で指定してください。" in response_json(response)
+    assert "INVALID_CROP: Coordinates must be within image bounds." in response_json(
+        response
+    )
 
 
 def test_detect_returns_detection_error(
@@ -244,7 +238,7 @@ def test_detect_returns_detection_error(
     monkeypatch.setattr(
         api,
         "detect_face",
-        lambda *_, **__: DetectionFailure("顔が検出されませんでした。", 404),
+        lambda *_, **__: DetectionFailure("NO_FACE_DETECTED: No face detected.", 404),
     )
 
     response = api.detect(
@@ -254,4 +248,4 @@ def test_detect_returns_detection_error(
 
     assert response.status_code == 404
     assert isinstance(response, JSONResponse)
-    assert "顔が検出されませんでした。" in response_json(response)
+    assert "NO_FACE_DETECTED: No face detected." in response_json(response)

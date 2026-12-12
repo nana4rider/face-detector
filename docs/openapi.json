@@ -3,7 +3,7 @@
   "info": {
     "title": "Face Detector",
     "description": "画像から最も信頼度の高い顔を検出して切り抜くAPIです。",
-    "version": "3.6.0"
+    "version": "3.7.0"
   },
   "paths": {
     "/detect": {
@@ -39,10 +39,10 @@
                   "type": "number"
                 }
               },
-              "X-Face-Brightness": {
-                "description": "輝度未計算時は空文字列",
+              "X-Face-Low-RGB-Ratio": {
+                "description": "候補枠の下半分でRGBすべてが80未満の画素が占める割合（0～1）",
                 "schema": {
-                  "type": "string"
+                  "type": "number"
                 }
               }
             },
@@ -139,18 +139,6 @@
               }
             ],
             "title": "Maxsize"
-          },
-          "brightnessThreshold": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Brightnessthreshold",
-            "description": "顔候補領域の平均輝度の下限値（0～255、省略可能）"
           },
           "padding": {
             "anyOf": [

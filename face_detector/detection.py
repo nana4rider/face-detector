@@ -9,13 +9,18 @@ from mediapipe.tasks.python.components.containers.detections import (
     DetectionResult as MediaPipeDetectionResult,
 )
 
+# 候補枠の下半分で、RGB各チャンネルがこの値未満の画素を暗部として数える。
+LOW_RGB_CHANNEL_THRESHOLD = 80
+# 候補枠の下半分で暗部の割合がこの値以上なら候補を除外する（0～1の割合）。
+LOW_RGB_RATIO_THRESHOLD = 0.75
+
 
 @dataclass(frozen=True)
 class DetectionSuccess:
     image_bytes: bytes
     dimensions: tuple[int, int]
     score: float
-    mean_brightness: float | None
+    low_rgb_ratio: float
 
 
 @dataclass(frozen=True)
@@ -64,14 +69,14 @@ def detect_face(
     source_image: np.ndarray | None = None,
     source_origin: tuple[int, int] = (0, 0),
     max_size: int | None = None,
-    brightness_threshold: float | None = None,
 ) -> FaceDetectionOutcome:
     results = detector.process(image)
     if not results.detections:
-        return DetectionFailure("顔が検出されませんでした。", 404)
+        return DetectionFailure("NO_FACE_DETECTED: No face detected.", 404)
 
     image_height, image_width = image.shape[:2]
-    faces: list[tuple[float, int, int, int, int, float | None]] = []
+    faces: list[tuple[float, int, int, int, int, float]] = []
+    rejection_reasons: set[str] = set()
     for detection in results.detections:
         if not detection.categories:
             continue
@@ -83,26 +88,45 @@ def detect_face(
         y2 = min(image_height, bbox.origin_y + bbox.height)
         width, height = x2 - x1, y2 - y1
         within_max_size = max_size is None or (width <= max_size and height <= max_size)
-        mean_brightness: float | None = None
-        bright_enough = True
-        if brightness_threshold is not None and width > 0 and height > 0:
+        low_rgb_ratio = 1.0
+        if width > 0 and height > 0:
             candidate = image[y1:y2, x1:x2]
-            grayscale = cv2.cvtColor(candidate, cv2.COLOR_BGR2GRAY)
-            mean_brightness = float(np.mean(grayscale))
-            bright_enough = mean_brightness >= brightness_threshold
-        if (
-            (score_threshold is None or score >= score_threshold)
-            and width >= min_size
-            and height >= min_size
-            and within_max_size
-            and bright_enough
-        ):
-            faces.append((score, x1, y1, width, height, mean_brightness))
+            lower_half = candidate[height // 2 :, :, :]
+            low_rgb_ratio = float(
+                np.mean(np.all(lower_half < LOW_RGB_CHANNEL_THRESHOLD, axis=2))
+            )
+        if score_threshold is not None and score < score_threshold:
+            rejection_reasons.add("SCORE_BELOW_THRESHOLD")
+            continue
+        if width < min_size or height < min_size:
+            rejection_reasons.add("BELOW_MIN_SIZE")
+            continue
+        if not within_max_size:
+            rejection_reasons.add("ABOVE_MAX_SIZE")
+            continue
+        if low_rgb_ratio >= LOW_RGB_RATIO_THRESHOLD:
+            rejection_reasons.add("HIGH_LOWER_HALF_DARK_RGB_RATIO")
+            continue
+        faces.append(
+            (
+                score,
+                x1,
+                y1,
+                width,
+                height,
+                low_rgb_ratio,
+            )
+        )
 
     if not faces:
-        return DetectionFailure("指定された条件を満たす顔が検出されませんでした。", 404)
+        if rejection_reasons:
+            reasons = ", ".join(sorted(rejection_reasons))
+            return DetectionFailure(
+                f"NO_CANDIDATE_PASSED_FILTERS: Rejected by {reasons}.", 404
+            )
+        return DetectionFailure("NO_VALID_CANDIDATE: No valid face candidate.", 404)
 
-    score, x, y, width, height, mean_brightness = max(faces, key=lambda face: face[0])
+    score, x, y, width, height, low_rgb_ratio = max(faces, key=lambda face: face[0])
     output_image = image if source_image is None else source_image
     output_height, output_width = output_image.shape[:2]
     origin_x, origin_y = source_origin
@@ -115,7 +139,12 @@ def detect_face(
     face_image = output_image[y1:y2, x1:x2]
     encoded, buffer = cv2.imencode(".jpg", face_image)
     if not encoded:
-        return DetectionFailure("検出画像をJPEGに変換できませんでした。", 500)
+        return DetectionFailure(
+            "JPEG_ENCODING_FAILED: Could not encode the face as JPEG.", 500
+        )
     return DetectionSuccess(
-        buffer.tobytes(), (x2 - x1, y2 - y1), score, mean_brightness
+        buffer.tobytes(),
+        (x2 - x1, y2 - y1),
+        score,
+        low_rgb_ratio,
     )

@@ -21,7 +21,7 @@ def optional_int(value: str | None, name: str) -> int | None:
     try:
         return int(value)
     except ValueError as exc:
-        raise ValueError(f"{name}は整数で指定してください。") from exc
+        raise ValueError(f"INVALID_INTEGER: {name} must be an integer.") from exc
 
 
 def optional_float(value: str | None, name: str) -> float | None:
@@ -30,7 +30,7 @@ def optional_float(value: str | None, name: str) -> float | None:
     try:
         return float(value)
     except ValueError as exc:
-        raise ValueError(f"{name}は数値で指定してください。") from exc
+        raise ValueError(f"INVALID_NUMBER: {name} must be a number.") from exc
 
 
 def get_face_detector(request: Request) -> FaceDetector:
@@ -51,9 +51,9 @@ type FaceDetectorDependency = Annotated[FaceDetector, Depends(get_face_detector)
                 "X-Image-Width": {"schema": {"type": "integer"}},
                 "X-Image-Height": {"schema": {"type": "integer"}},
                 "X-Face-Score": {"schema": {"type": "number"}},
-                "X-Face-Brightness": {
-                    "schema": {"type": "string"},
-                    "description": "輝度未計算時は空文字列",
+                "X-Face-Low-RGB-Ratio": {
+                    "schema": {"type": "number"},
+                    "description": "候補枠の下半分でRGBすべてが80未満の画素が占める割合（0～1）",
                 },
             },
         },
@@ -74,10 +74,6 @@ def detect(
     ] = None,
     minSize: Annotated[str | None, Form()] = None,
     maxSize: Annotated[str | None, Form()] = None,
-    brightnessThreshold: Annotated[
-        str | None,
-        Form(description="顔候補領域の平均輝度の下限値（0～255、省略可能）"),
-    ] = None,
     padding: Annotated[
         str | None,
         Form(description="顔 bounding box の各辺に追加する余白（ピクセル）"),
@@ -91,33 +87,26 @@ def detect(
         score_threshold = optional_float(score_threshold_parameter, "scoreThreshold")
         if score_threshold is not None and not 0 <= score_threshold <= 1:
             return error_response(
-                "scoreThresholdは0から1の範囲で指定してください。", 400
+                "INVALID_SCORE_THRESHOLD: scoreThreshold must be between 0 and 1.",
+                400,
             )
 
         min_size = optional_int(minSize, "minSize") or 0
         if min_size < 0:
-            return error_response("minSizeは0以上で指定してください。", 400)
+            return error_response("INVALID_SIZE: minSize must be 0 or greater.", 400)
 
         max_size = optional_int(maxSize, "maxSize")
         if max_size is not None and max_size < 0:
-            return error_response("maxSizeは0以上で指定してください。", 400)
-
-        brightness_threshold = optional_float(
-            brightnessThreshold, "brightnessThreshold"
-        )
-        if brightness_threshold is not None and not 0 <= brightness_threshold <= 255:
-            return error_response(
-                "brightnessThresholdは0から255の範囲で指定してください。", 400
-            )
+            return error_response("INVALID_SIZE: maxSize must be 0 or greater.", 400)
 
         crop_padding = optional_int(padding, "padding") or 0
         if crop_padding < 0:
-            return error_response("paddingは0以上で指定してください。", 400)
+            return error_response("INVALID_PADDING: padding must be 0 or greater.", 400)
 
         image_data = file.file.read()
         image = cv2.imdecode(np.frombuffer(image_data, np.uint8), cv2.IMREAD_COLOR)
         if image is None:
-            return error_response("入力画像を読み込めませんでした。", 400)
+            return error_response("INVALID_IMAGE: Could not decode the image.", 400)
 
         source_image = image
         crop_origin = (0, 0)
@@ -136,10 +125,12 @@ def detect(
                 0 <= start_y < end_y <= image_height
             ):
                 return error_response(
-                    "切り抜き範囲は画像の範囲内で指定してください。", 400
+                    "INVALID_CROP: Coordinates must be within image bounds.", 400
                 )
             if start_x == end_x or start_y == end_y:
-                return error_response("切り抜き範囲が空です。", 400)
+                return error_response(
+                    "INVALID_CROP: Crop region must not be empty.", 400
+                )
             crop_origin = (start_x, start_y)
             image = image[start_y:end_y, start_x:end_x]
 
@@ -152,7 +143,6 @@ def detect(
             source_image,
             crop_origin,
             max_size=max_size,
-            brightness_threshold=brightness_threshold,
         )
         if isinstance(result, DetectionFailure):
             return error_response(result.message, result.status_code)
@@ -164,17 +154,13 @@ def detect(
                 "X-Image-Width": str(result.dimensions[0]),
                 "X-Image-Height": str(result.dimensions[1]),
                 "X-Face-Score": str(result.score),
-                "X-Face-Brightness": (
-                    ""
-                    if result.mean_brightness is None
-                    else str(result.mean_brightness)
-                ),
+                "X-Face-Low-RGB-Ratio": str(result.low_rgb_ratio),
             },
         )
     except ValueError as exc:
         return error_response(str(exc), 400)
-    except Exception as exc:  # noqa: BLE001
-        return error_response(str(exc), 500)
+    except Exception:  # noqa: BLE001
+        return error_response("PROCESSING_FAILED: Image processing failed.", 500)
 
 
 @router.get("/detect", response_class=FileResponse, include_in_schema=False)

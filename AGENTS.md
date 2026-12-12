@@ -117,12 +117,17 @@ MediaPipe Tasks APIモードが並行呼び出しに対して安全であると�
 
 次の2つの閾値を混同しないでください。
 
-- `FACE_DETECTION_CONFIDENCE`: 起動時に一度だけ設定し、MediaPipeモデルの
-  `min_detection_confidence` に渡す値
+- `face_detector/config.py` の `FACE_DETECTION_CONFIDENCE`: MediaPipeモデルの
+  `min_detection_confidence` に渡す固定値
 - リクエストの `scoreThreshold`: 推論後、MediaPipeが返したcategory scoreに
   適用する値
 
 `scoreThreshold` のためにリクエストごとにモデルを生成してはいけません。
+
+暗い屋外の光を顔と誤検出し、不要な通知につながる問題への対策として、MediaPipeの候補に
+軽量な後処理を適用します。候補枠の下半分に暗い画素が多いかを判定する家固有のヒューリスティックで、
+顔画像も除外される可能性があります。判定の閾値は `face_detector/detection.py` の定数を参照し、
+このガイドには数値を重複記載しないでください。
 
 `WORKERS` のデフォルトは1です。ワーカーを増やすたびに別のモデルが読み込まれ、
 メモリ使用量が大きく増えます。デフォルトのワーカー数を増やしたり、同一プロセス内に
@@ -147,7 +152,6 @@ NumPyで切り抜く前のbounding box補正を維持してください。`cv2.i
 使用する環境変数は次のとおりです。
 
 - `FACE_DETECTION_MODEL`: 互換モデルへの任意のパス
-- `FACE_DETECTION_CONFIDENCE`: 起動時のモデル閾値。デフォルトは `0.5`
 - `WORKERS`: Docker内のUvicornプロセス数。デフォルトは `1`
 
 WSL実行にはREADME記載のOSパッケージが必要です。特に `libegl1`、`libgl1`、

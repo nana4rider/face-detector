@@ -42,9 +42,9 @@ def create_app() -> FastAPI:
             for error in exc.errors()
         )
         message = (
-            "ファイルがアップロードされていません。"
+            "MISSING_FILE: No file was uploaded."
             if missing_file
-            else "リクエストパラメータが不正です。"
+            else "INVALID_REQUEST: Invalid request parameters."
         )
         return error_response(message, 400)
 
