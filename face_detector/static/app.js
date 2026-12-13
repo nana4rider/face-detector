@@ -8,10 +8,12 @@ const dropZone = document.getElementById("dropZone");
 const fileName = document.getElementById("fileName");
 const imagePreview = document.getElementById("imagePreview");
 const detectButton = document.getElementById("detectButton");
+const cancelButton = document.getElementById("cancelButton");
 const chooseFilesButton = document.getElementById("chooseFiles");
 const chooseDirectoryButton = document.getElementById("chooseDirectory");
 let selectedInput = fileInput;
 let previewUrl;
+let activeController;
 const resultImageUrls = [];
 
 const selectedFiles = () => Array.from(selectedInput.files ?? []);
@@ -118,16 +120,33 @@ fileInput.addEventListener("change", () => {
   selectedInput = fileInput;
   directoryInput.value = "";
   updateSelection();
+  dropZone.focus({preventScroll: true});
 });
 
 directoryInput.addEventListener("change", () => {
   selectedInput = directoryInput;
   fileInput.value = "";
   updateSelection();
+  dropZone.focus({preventScroll: true});
 });
 
 chooseFilesButton.addEventListener("click", () => fileInput.click());
 chooseDirectoryButton.addEventListener("click", () => directoryInput.click());
+cancelButton.addEventListener("click", () => {
+  if (!activeController || activeController.signal.aborted) return;
+
+  cancelButton.disabled = true;
+  cancelButton.textContent = "中止中…";
+  activeController.abort();
+});
+
+dropZone.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" || event.repeat || event.isComposing) return;
+  if (!selectedFiles().length || detectButton.disabled) return;
+
+  event.preventDefault();
+  form.requestSubmit(detectButton);
+});
 
 for (const eventName of ["dragenter", "dragover"]) {
   dropZone.addEventListener(eventName, (event) => {
@@ -165,6 +184,7 @@ dropZone.addEventListener("drop", async (event) => {
   directoryInput.value = "";
   fileInput.files = transfer.files;
   updateSelection();
+  dropZone.focus({preventScroll: true});
 });
 
 for (const element of form.elements) {
@@ -176,6 +196,8 @@ for (const element of form.elements) {
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (detectButton.disabled) return;
+
   const files = sortFilesByPath(selectedFiles());
   if (!files.length) {
     fileName.textContent = "画像ファイルまたはディレクトリを選択してください";
@@ -185,8 +207,13 @@ form.addEventListener("submit", async (event) => {
   }
 
   dropZone.classList.remove("border-danger");
+  const controller = new AbortController();
+  activeController = controller;
   detectButton.disabled = true;
   detectButton.textContent = `検出中… (0/${files.length})`;
+  cancelButton.disabled = false;
+  cancelButton.textContent = "検出を中止";
+  cancelButton.classList.remove("d-none");
   result.classList.remove("d-none");
   resultSummary.textContent = `0/${files.length} 件処理済み`;
   result.scrollIntoView({behavior: "smooth", block: "start"});
@@ -201,6 +228,8 @@ form.addEventListener("submit", async (event) => {
 
   let succeeded = 0;
   let failed = 0;
+  let processed = 0;
+  let cancelled = false;
   try {
     for (let index = 0; index < files.length; index += 1) {
       const file = files[index];
@@ -214,7 +243,11 @@ form.addEventListener("submit", async (event) => {
 
       try {
         const startedAt = performance.now();
-        const response = await fetch(form.action, {method: "POST", body: formData});
+        const response = await fetch(form.action, {
+          method: "POST",
+          body: formData,
+          signal: controller.signal,
+        });
         const elapsed = Math.round(performance.now() - startedAt);
         if (!response.ok) {
           const error = await response.json().catch(() => ({}));
@@ -248,6 +281,16 @@ form.addEventListener("submit", async (event) => {
           succeeded += 1;
         }
       } catch (error) {
+        if (error.name === "AbortError") {
+          row.status.className = "badge text-bg-warning";
+          row.status.textContent = "中止";
+          row.imageCell.textContent = "—";
+          addDetail(row.detailsCell, "リクエストを中止しました");
+          cancelled = true;
+          processed = index + 1;
+          break;
+        }
+
         row.status.className = "badge text-bg-danger";
         row.status.textContent = "失敗";
         row.imageCell.textContent = "—";
@@ -255,10 +298,18 @@ form.addEventListener("submit", async (event) => {
         failed += 1;
       }
 
+      processed = index + 1;
       resultSummary.textContent = `${index + 1}/${files.length} 件処理済み（成功 ${succeeded}、失敗 ${failed}）`;
     }
   } finally {
+    activeController = undefined;
     detectButton.disabled = false;
     detectButton.textContent = "選択した画像を検出";
+    cancelButton.disabled = false;
+    cancelButton.textContent = "検出を中止";
+    cancelButton.classList.add("d-none");
+    if (cancelled) {
+      resultSummary.textContent = `${processed}/${files.length} 件で中止（成功 ${succeeded}、失敗 ${failed}）`;
+    }
   }
 });

@@ -34,6 +34,10 @@
         border-color: var(--bs-primary);
         background-color: var(--bs-primary-bg-subtle);
       }
+      .drop-zone:focus-visible {
+        outline: 0.25rem solid var(--bs-primary);
+        outline-offset: 0.15rem;
+      }
     </style>
   </head>
   <body class="bg-light">
@@ -68,6 +72,9 @@
             id="dropZone"
             role="region"
             aria-label="画像のドロップ領域"
+            aria-describedby="dropInstructions"
+            aria-keyshortcuts="Enter"
+            tabindex="0"
             class="drop-zone d-flex flex-column align-items-center gap-2 p-4 text-center"
           >
             <span id="dropMessage">画像またはディレクトリをここにドロップ</span>
@@ -163,14 +170,21 @@
           </div>
         </details>
       </form>
-      <div class="sticky-bottom bg-light py-2 border-top">
+      <div class="sticky-bottom bg-light py-2 border-top d-flex gap-2">
         <button
           type="submit"
           form="detectForm"
           id="detectButton"
-          class="btn btn-primary w-100"
+          class="btn btn-primary flex-fill"
         >
           選択した画像を検出
+        </button>
+        <button
+          type="button"
+          id="cancelButton"
+          class="btn btn-outline-danger flex-fill d-none"
+        >
+          検出を中止
         </button>
       </div>
       <section id="result" class="mt-4 d-none" aria-live="polite">
