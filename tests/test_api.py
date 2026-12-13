@@ -15,6 +15,7 @@ from face_detector.main import create_app
 
 def jpeg_bytes(width: int = 20, height: int = 10) -> bytes:
     image = np.zeros((height, width, 3), dtype=np.uint8)
+    image[:, :, 2] = 100
     encoded, buffer = cv2.imencode(".jpg", image)
     assert encoded
     return buffer.tobytes()
@@ -78,6 +79,23 @@ def test_detect_rejects_invalid_image() -> None:
     assert response.status_code == 400
     assert isinstance(response, JSONResponse)
     assert "INVALID_IMAGE: Could not decode the image." in response_json(response)
+
+
+def test_detect_rejects_grayscale_image() -> None:
+    image = np.full((10, 20), 96, dtype=np.uint8)
+    encoded, buffer = cv2.imencode(".jpg", image)
+    assert encoded
+
+    response = api.detect(
+        file=upload_file(buffer.tobytes()),
+        detector=detector_stub(),
+    )
+
+    assert response.status_code == 400
+    assert isinstance(response, JSONResponse)
+    assert "GRAYSCALE_IMAGE: Grayscale images are not supported." in response_json(
+        response
+    )
 
 
 @pytest.mark.parametrize(

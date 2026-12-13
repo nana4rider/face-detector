@@ -12,7 +12,7 @@ from mediapipe.tasks.python.components.containers.detections import (
 # 候補枠の下半分で、RGB各チャンネルがこの値未満の画素を暗部として数える。
 LOW_RGB_CHANNEL_THRESHOLD = 80
 # 候補枠の下半分で暗部の割合がこの値以上なら候補を除外する（0～1の割合）。
-LOW_RGB_RATIO_THRESHOLD = 0.75
+LOW_RGB_RATIO_THRESHOLD = 0.80
 
 
 @dataclass(frozen=True)

@@ -103,6 +103,10 @@ def detect(
         image = cv2.imdecode(np.frombuffer(image_data, np.uint8), cv2.IMREAD_COLOR)
         if image is None:
             return error_response("INVALID_IMAGE: Could not decode the image.", 400)
+        if float(cv2.cvtColor(image, cv2.COLOR_BGR2HSV)[:, :, 1].mean()) < 1:
+            return error_response(
+                "GRAYSCALE_IMAGE: Grayscale images are not supported.", 400
+            )
 
         result = detect_face(
             image,
